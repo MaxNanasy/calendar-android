@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ShuffleByAlbum"
+rootProject.name = "Calendar"
 include(":app")
