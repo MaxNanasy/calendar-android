@@ -13,7 +13,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.maxnanasy.calendar"
-        minSdk = 26
+        minSdk = 31
         targetSdk = 35
         versionCode = 1
         versionName =
