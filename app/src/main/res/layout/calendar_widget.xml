@@ -3,8 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/white"
+    android:background="?android:attr/colorBackground"
     android:padding="16dp"
+    android:theme="@android:style/Theme.DeviceDefault.DayNight"
     tools:ignore="Overdraw">
 
     <TextView
@@ -13,7 +14,7 @@
         android:layout_height="match_parent"
         android:gravity="center"
         android:text="@string/app_name"
-        android:textColor="@android:color/black"
+        android:textColor="?android:attr/textColorPrimary"
         android:textSize="18sp" />
 
 </FrameLayout>
