@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Calendar</string>
+    <string name="widget_description">Calendar home screen widget</string>
+    <string name="widget_name">Calendar</string>
+</resources>
