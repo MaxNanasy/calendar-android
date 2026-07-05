@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?android:attr/colorBackground"
+    android:orientation="vertical"
     android:padding="16dp"
     android:theme="@android:style/Theme.DeviceDefault.DayNight"
     tools:ignore="Overdraw">
@@ -11,10 +12,31 @@
     <TextView
         android:id="@+id/widget_title"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
         android:gravity="center"
         android:text="@string/app_name"
         android:textColor="?android:attr/textColorPrimary"
-        android:textSize="18sp" />
+        android:textSize="18sp"
+        android:textStyle="bold" />
 
-</FrameLayout>
+    <GridLayout
+        android:id="@+id/calendar_weekday_grid"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:alignmentMode="alignBounds"
+        android:columnCount="7"
+        android:rowCount="1"
+        android:useDefaultMargins="false" />
+
+    <GridLayout
+        android:id="@+id/calendar_day_grid"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:alignmentMode="alignBounds"
+        android:columnCount="7"
+        android:rowCount="6"
+        android:useDefaultMargins="false" />
+
+</LinearLayout>
