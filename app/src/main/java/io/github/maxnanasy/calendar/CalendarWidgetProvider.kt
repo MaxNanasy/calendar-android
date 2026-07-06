@@ -4,10 +4,10 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.widget.RemoteViews
+import java.time.Clock
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
@@ -33,17 +33,23 @@ private fun updateCalendarWidget(
     appWidgetManager: AppWidgetManager,
     appWidgetId: Int,
 ) {
-    val locale = Locale.getDefault()
-    val month = YearMonth.from(LocalDate.now(ZoneId.systemDefault()))
-    val views = RemoteViews(context.packageName, R.layout.calendar_widget).apply {
+    appWidgetManager.updateAppWidget(appWidgetId, createCalendarWidgetViews(context))
+}
+
+internal fun createCalendarWidgetViews(
+    context: Context,
+    clock: Clock = Clock.systemDefaultZone(),
+    locale: Locale = Locale.getDefault(),
+): RemoteViews {
+    val month = YearMonth.from(LocalDate.now(clock))
+
+    return RemoteViews(context.packageName, R.layout.calendar_widget).apply {
         setTextViewText(R.id.widget_title, monthTitleFormatter(locale).format(month))
         removeAllViews(R.id.calendar_weekday_grid)
         removeAllViews(R.id.calendar_day_grid)
         addWeekdayHeaders(context, locale)
         addMonthDays(context, locale, month)
     }
-
-    appWidgetManager.updateAppWidget(appWidgetId, views)
 }
 
 private fun monthTitleFormatter(locale: Locale): DateTimeFormatter =
