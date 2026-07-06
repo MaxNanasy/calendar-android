@@ -23,8 +23,9 @@ class CalendarWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
+        val moonPhaseRepository = MoonPhaseRepository(context.resources)
         appWidgetIds.forEach { appWidgetId ->
-            updateCalendarWidget(context, appWidgetManager, appWidgetId)
+            updateCalendarWidget(context, appWidgetManager, appWidgetId, moonPhaseRepository)
         }
     }
 }
@@ -33,14 +34,19 @@ private fun updateCalendarWidget(
     context: Context,
     appWidgetManager: AppWidgetManager,
     appWidgetId: Int,
+    moonPhaseRepository: MoonPhaseRepository,
 ) {
-    appWidgetManager.updateAppWidget(appWidgetId, createCalendarWidgetViews(context))
+    appWidgetManager.updateAppWidget(
+        appWidgetId,
+        createCalendarWidgetViews(context, moonPhaseRepository = moonPhaseRepository),
+    )
 }
 
 internal fun createCalendarWidgetViews(
     context: Context,
     clock: Clock = Clock.systemDefaultZone(),
     locale: Locale = Locale.getDefault(),
+    moonPhaseRepository: MoonPhaseRepository = MoonPhaseRepository(context.resources),
 ): RemoteViews {
     val today = LocalDate.now(clock)
     val month = YearMonth.from(today)
@@ -50,7 +56,7 @@ internal fun createCalendarWidgetViews(
         removeAllViews(R.id.calendar_weekday_grid)
         removeAllViews(R.id.calendar_day_grid)
         addWeekdayHeaders(context, locale)
-        addMonthDays(context, locale, month, today)
+        addMonthDays(context, locale, month, today, moonPhaseRepository)
     }
 }
 
@@ -78,12 +84,13 @@ private fun RemoteViews.addMonthDays(
     locale: Locale,
     month: YearMonth,
     today: LocalDate,
+    moonPhaseRepository: MoonPhaseRepository,
 ) {
     val firstDayOfWeek = WeekFields.of(locale).firstDayOfWeek
     val firstOfMonth = month.atDay(1)
     val leadingEmptyCells = daysFromWeekStart(firstOfMonth.dayOfWeek, firstDayOfWeek)
     val totalDayCells = CALENDAR_ROWS * DAYS_PER_WEEK
-    val moonEventDays = majorMoonEventDaysInNewYork(month)
+    val moonEventDays = moonPhaseRepository.majorMoonEventDaysInNewYork(month)
 
     repeat(totalDayCells) { cellIndex ->
         val dayOfMonth = cellIndex - leadingEmptyCells + 1
