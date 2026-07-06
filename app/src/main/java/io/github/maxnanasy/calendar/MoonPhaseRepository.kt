@@ -1,6 +1,5 @@
 package io.github.maxnanasy.calendar
 
-import android.content.Context
 import android.content.res.Resources
 import java.io.InputStream
 import java.time.Instant
@@ -8,41 +7,31 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
-private const val MOON_PHASE_DATA_RESOURCE = "res/raw/moon_phase_data_1700_2100.csv"
 private const val MOON_PHASE_DATA_HEADER = "phase,instant_utc,source"
 private val MOON_EVENT_ZONE: ZoneId = ZoneId.of("America/New_York")
 
-private val moonPhaseEventsLock = Any()
-@Volatile
-private var moonPhaseEventsCache: List<MoonPhaseEvent>? = null
-@Volatile
-private var moonPhaseResources: Resources? = null
-
-internal fun initializeMoonPhaseData(context: Context) {
-    moonPhaseResources = (context.applicationContext ?: context).resources
-}
-
-internal fun majorMoonEventDaysInNewYork(month: YearMonth): Set<LocalDate> {
-    val monthStart = month.atDay(1).atStartOfDay(MOON_EVENT_ZONE).toInstant()
-    val monthEnd = month.plusMonths(1).atDay(1).atStartOfDay(MOON_EVENT_ZONE).toInstant()
-
-    return moonPhaseEvents()
-        .asSequence()
-        .dropWhile { event -> event.instant < monthStart }
-        .takeWhile { event -> event.instant < monthEnd }
-        .map { event -> event.instant.atZone(MOON_EVENT_ZONE).toLocalDate() }
-        .toSet()
-}
-
-private fun moonPhaseEvents(): List<MoonPhaseEvent> =
-    moonPhaseEventsCache ?: synchronized(moonPhaseEventsLock) {
-        moonPhaseEventsCache ?: loadMoonPhaseEvents().also { events ->
-            moonPhaseEventsCache = events
-        }
+internal class MoonPhaseRepository(
+    private val resources: Resources,
+) {
+    private val events: List<MoonPhaseEvent> by lazy {
+        loadMoonPhaseEvents(resources.openRawResource(R.raw.moon_phase_data_1700_2100))
     }
 
-private fun loadMoonPhaseEvents(): List<MoonPhaseEvent> =
-    openMoonPhaseData().bufferedReader().use { reader ->
+    fun majorMoonEventDaysInNewYork(month: YearMonth): Set<LocalDate> {
+        val monthStart = month.atDay(1).atStartOfDay(MOON_EVENT_ZONE).toInstant()
+        val monthEnd = month.plusMonths(1).atDay(1).atStartOfDay(MOON_EVENT_ZONE).toInstant()
+
+        return events
+            .asSequence()
+            .dropWhile { event -> event.instant < monthStart }
+            .takeWhile { event -> event.instant < monthEnd }
+            .map { event -> event.instant.atZone(MOON_EVENT_ZONE).toLocalDate() }
+            .toSet()
+    }
+}
+
+private fun loadMoonPhaseEvents(inputStream: InputStream): List<MoonPhaseEvent> =
+    inputStream.bufferedReader().use { reader ->
         val header = reader.readLine()
         check(header == MOON_PHASE_DATA_HEADER) {
             "Expected moon phase data header $MOON_PHASE_DATA_HEADER but found $header"
@@ -56,17 +45,6 @@ private fun loadMoonPhaseEvents(): List<MoonPhaseEvent> =
             .toList()
             .also { events -> check(events.isNotEmpty()) { "Moon phase data is empty" } }
     }
-
-private fun openMoonPhaseData(): InputStream =
-    moonPhaseResources?.openRawResource(R.raw.moon_phase_data_1700_2100)
-        ?: openMoonPhaseDataResource()
-
-private fun openMoonPhaseDataResource(): InputStream = checkNotNull(
-    MoonPhaseResourceAnchor::class.java.classLoader?.getResourceAsStream(MOON_PHASE_DATA_RESOURCE)
-        ?: Thread.currentThread().contextClassLoader?.getResourceAsStream(MOON_PHASE_DATA_RESOURCE),
-) {
-    "Missing moon phase data resource $MOON_PHASE_DATA_RESOURCE"
-}
 
 private fun parseMoonPhaseEvent(lineNumber: Int, line: String): MoonPhaseEvent {
     val columns = line.split(',').map { column -> column.trim() }
@@ -104,5 +82,3 @@ private enum class MoonPhase {
     FULL_MOON,
     LAST_QUARTER,
 }
-
-private object MoonPhaseResourceAnchor

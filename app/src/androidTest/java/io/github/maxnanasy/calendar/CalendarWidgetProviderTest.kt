@@ -83,7 +83,8 @@ class CalendarWidgetProviderTest {
                 LocalDate.of(2026, 7, 21),
                 LocalDate.of(2026, 7, 29),
             ),
-            majorMoonEventDaysInNewYork(YearMonth.of(2026, 7)),
+            MoonPhaseRepository(context.resources)
+                .majorMoonEventDaysInNewYork(YearMonth.of(2026, 7)),
         )
     }
 
