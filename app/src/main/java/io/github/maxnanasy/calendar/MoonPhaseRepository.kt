@@ -13,22 +13,34 @@ private val MOON_EVENT_ZONE: ZoneId = ZoneId.of("America/New_York")
 internal class MoonPhaseRepository(
     private val resources: Resources,
 ) {
-    private val events: List<MoonPhaseEvent> by lazy {
-        loadMoonPhaseEvents(resources.openRawResource(R.raw.moon_phase_data_1700_2100))
-    }
-
     fun majorMoonEventDaysInNewYork(month: YearMonth): Set<LocalDate> {
         val monthStart = month.atDay(1).atStartOfDay(MOON_EVENT_ZONE).toInstant()
         val monthEnd = month.plusMonths(1).atDay(1).atStartOfDay(MOON_EVENT_ZONE).toInstant()
+        val events = moonPhaseEvents(resources)
+        val eventDays = mutableSetOf<LocalDate>()
 
-        return events
-            .asSequence()
-            .dropWhile { event -> event.instant < monthStart }
-            .takeWhile { event -> event.instant < monthEnd }
-            .map { event -> event.instant.atZone(MOON_EVENT_ZONE).toLocalDate() }
-            .toSet()
+        var eventIndex = events.lowerBoundByInstant(monthStart)
+        while (eventIndex < events.size && events[eventIndex].instant < monthEnd) {
+            eventDays += events[eventIndex].instant.atZone(MOON_EVENT_ZONE).toLocalDate()
+            eventIndex += 1
+        }
+
+        return eventDays
     }
 }
+
+private val moonPhaseEventsLock = Any()
+@Volatile
+private var moonPhaseEventsCache: List<MoonPhaseEvent>? = null
+
+private fun moonPhaseEvents(resources: Resources): List<MoonPhaseEvent> =
+    moonPhaseEventsCache ?: synchronized(moonPhaseEventsLock) {
+        moonPhaseEventsCache ?: loadMoonPhaseEvents(
+            resources.openRawResource(R.raw.moon_phase_data_1700_2100),
+        ).also { events ->
+            moonPhaseEventsCache = events
+        }
+    }
 
 private fun loadMoonPhaseEvents(inputStream: InputStream): List<MoonPhaseEvent> =
     inputStream.bufferedReader().use { reader ->
@@ -37,14 +49,28 @@ private fun loadMoonPhaseEvents(inputStream: InputStream): List<MoonPhaseEvent> 
             "Expected moon phase data header $MOON_PHASE_DATA_HEADER but found $header"
         }
 
-        reader.lineSequence()
-            .mapIndexedNotNull { rowIndex, line ->
-                if (line.isBlank()) null else parseMoonPhaseEvent(rowIndex + 2, line)
+        val events = mutableListOf<MoonPhaseEvent>()
+        reader.lineSequence().forEachIndexed { rowIndex, line ->
+            if (line.isNotBlank()) {
+                val event = parseMoonPhaseEvent(rowIndex + 2, line)
+                val previousEvent = events.lastOrNull()
+                check(previousEvent == null || previousEvent.instant < event.instant) {
+                    "Moon phase data instants must be strictly increasing, but row ${rowIndex + 2} " +
+                        "has ${event.instant} at or before ${previousEvent?.instant}"
+                }
+                events += event
             }
-            .sortedBy { event -> event.instant }
-            .toList()
-            .also { events -> check(events.isNotEmpty()) { "Moon phase data is empty" } }
+        }
+
+        check(events.isNotEmpty()) { "Moon phase data is empty" }
+        events
     }
+
+private fun List<MoonPhaseEvent>.lowerBoundByInstant(instant: Instant): Int {
+    val index = binarySearchBy(instant) { event -> event.instant }
+
+    return if (index >= 0) index else -index - 1
+}
 
 private fun parseMoonPhaseEvent(lineNumber: Int, line: String): MoonPhaseEvent {
     val columns = line.split(',').map { column -> column.trim() }
