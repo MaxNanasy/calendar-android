@@ -43,6 +43,8 @@ internal fun createCalendarWidgetViews(
     clock: Clock = Clock.systemDefaultZone(),
     locale: Locale = Locale.getDefault(),
 ): RemoteViews {
+    initializeMoonPhaseData(context)
+
     val today = LocalDate.now(clock)
     val month = YearMonth.from(today)
 
