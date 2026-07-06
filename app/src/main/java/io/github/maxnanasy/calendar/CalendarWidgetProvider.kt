@@ -3,6 +3,7 @@ package io.github.maxnanasy.calendar
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
+import android.view.View
 import android.widget.RemoteViews
 import java.time.Clock
 import java.time.DayOfWeek
@@ -82,21 +83,22 @@ private fun RemoteViews.addMonthDays(
     val firstOfMonth = month.atDay(1)
     val leadingEmptyCells = daysFromWeekStart(firstOfMonth.dayOfWeek, firstDayOfWeek)
     val totalDayCells = CALENDAR_ROWS * DAYS_PER_WEEK
+    val moonEventDays = majorMoonEventDaysInNewYork(month)
 
     repeat(totalDayCells) { cellIndex ->
         val dayOfMonth = cellIndex - leadingEmptyCells + 1
         val isMonthDay = dayOfMonth in 1..month.lengthOfMonth()
+        val date = if (isMonthDay) firstOfMonth.plusDays((dayOfMonth - 1).toLong()) else null
         val day = RemoteViews(context.packageName, R.layout.calendar_day_cell).apply {
             setTextViewText(
                 R.id.calendar_day_text,
                 if (isMonthDay) dayOfMonth.toString() else "",
             )
-            if (isMonthDay && firstOfMonth.plusDays((dayOfMonth - 1).toLong()) == today) {
-                setInt(
-                    R.id.calendar_day_text,
-                    "setBackgroundResource",
-                    R.drawable.calendar_today_background,
-                )
+            if (date != null && date in moonEventDays) {
+                setViewVisibility(R.id.calendar_moon_event_background, View.VISIBLE)
+            }
+            if (date == today) {
+                setViewVisibility(R.id.calendar_today_outline, View.VISIBLE)
             }
         }
 

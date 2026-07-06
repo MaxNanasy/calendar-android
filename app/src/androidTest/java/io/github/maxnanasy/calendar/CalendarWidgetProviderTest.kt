@@ -1,6 +1,8 @@
 package io.github.maxnanasy.calendar
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.GridLayout
@@ -12,8 +14,9 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class CalendarWidgetProviderTest {
@@ -41,14 +44,45 @@ class CalendarWidgetProviderTest {
     }
 
     @Test
+    fun keepsDayTextOnTopOfEffectLayers() {
+        val widget = renderWidget(LocalDate.of(2026, 7, 7))
+        val dayCell = widget.dayCells()[9]
+
+        assertSame(
+            dayCell.findViewById(R.id.calendar_day_text),
+            (dayCell as FrameLayout).getChildAt(2),
+        )
+    }
+
+    @Test
     fun marksOnlyCurrentDayCell() {
         val widget = renderWidget(LocalDate.of(2026, 7, 5))
 
         assertEquals(blanks(3) + strings(1..31) + blanks(8), widget.dayTextValues())
-        assertOnlyHighlightedDayCell(
+        assertOnlyCurrentDayCellMarked(
             widget = widget,
             expectedCellIndex = 7,
             expectedText = "5",
+        )
+        assertFalse(widget.dayCells()[7].hasMoonEventLayerVisible())
+    }
+
+    @Test
+    fun highlightsMajorMoonEventsWithHeartChakraGreen() {
+        val widget = renderWidget(LocalDate.of(2026, 7, 5))
+
+        assertEquals(listOf("7", "14", "21", "29"), widget.greenDayTextValues())
+    }
+
+    @Test
+    fun marksCurrentDayWhenItIsAlsoMajorMoonEvent() {
+        val widget = renderWidget(LocalDate.of(2026, 7, 7))
+
+        assertEquals(listOf("7", "14", "21", "29"), widget.greenDayTextValues())
+        assertOnlyCurrentDayCellMarked(
+            widget = widget,
+            expectedCellIndex = 9,
+            expectedText = "7",
         )
     }
 
@@ -71,7 +105,7 @@ class CalendarWidgetProviderTest {
         updatedViews.reapply(context, widget)
 
         assertEquals(blanks(6) + strings(1..31) + blanks(5), widget.dayTextValues())
-        assertOnlyHighlightedDayCell(
+        assertOnlyCurrentDayCellMarked(
             widget = widget,
             expectedCellIndex = 36,
             expectedText = "31",
@@ -103,26 +137,47 @@ private fun dateClock(date: LocalDate): Clock =
 
 private fun View.dayTextValues(): List<String> = dayTextViews().map { it.text.toString() }
 
+private fun View.dayCells(): List<View> =
+    findViewById<GridLayout>(R.id.calendar_day_grid).children()
+
 private fun View.dayTextViews(): List<TextView> =
-    findViewById<GridLayout>(R.id.calendar_day_grid).textViews(R.id.calendar_day_text)
+    dayCells().map { dayCell -> dayCell.findViewById(R.id.calendar_day_text) }
 
 private fun View.weekdayTextValues(): List<String> =
     findViewById<GridLayout>(R.id.calendar_weekday_grid).textValues(R.id.calendar_weekday_text)
 
 private fun GridLayout.textValues(textViewId: Int): List<String> =
-    textViews(textViewId).map { it.text.toString() }
+    children().map { child -> child.findViewById<TextView>(textViewId).text.toString() }
 
-private fun GridLayout.textViews(textViewId: Int): List<TextView> =
-    (0 until childCount).map { childIndex ->
-        getChildAt(childIndex).findViewById(textViewId)
+private fun GridLayout.children(): List<View> =
+    (0 until childCount).map { childIndex -> getChildAt(childIndex) }
+
+private fun View.greenDayTextValues(): List<String> =
+    dayCells().filter { dayCell ->
+        dayCell.hasMoonEventLayerVisible()
+    }.map { dayCell ->
+        dayCell.findViewById<TextView>(R.id.calendar_day_text).text.toString()
     }
 
-private fun View.highlightedDayCellIndexes(): List<Int> =
-    dayTextViews().mapIndexedNotNull { cellIndex, textView ->
-        if (textView.background == null) null else cellIndex
+private fun View.hasMoonEventLayerVisible(): Boolean {
+    val moonEventLayer = findViewById<View>(R.id.calendar_moon_event_background)
+
+    return moonEventLayer.visibility == View.VISIBLE &&
+        moonEventLayer.hasHeartChakraGreenBackground()
+}
+
+private fun View.hasHeartChakraGreenBackground(): Boolean =
+    (background as? GradientDrawable)?.color?.defaultColor == Color.parseColor("#5BBD7F")
+
+private fun View.currentDayCellIndexes(): List<Int> =
+    dayCells().mapIndexedNotNull { cellIndex, dayCell ->
+        if (dayCell.hasTodayOutlineVisible()) cellIndex else null
     }
 
-private fun assertOnlyHighlightedDayCell(
+private fun View.hasTodayOutlineVisible(): Boolean =
+    findViewById<View>(R.id.calendar_today_outline).visibility == View.VISIBLE
+
+private fun assertOnlyCurrentDayCellMarked(
     widget: View,
     expectedCellIndex: Int,
     expectedText: String,
@@ -130,17 +185,16 @@ private fun assertOnlyHighlightedDayCell(
     val dayTextViews = widget.dayTextViews()
 
     assertEquals(
-        "highlighted day cell indexes",
+        "current day marker cell indexes",
         listOf(expectedCellIndex),
-        widget.highlightedDayCellIndexes(),
+        widget.currentDayCellIndexes(),
     )
     assertEquals(expectedText, dayTextViews[expectedCellIndex].text.toString())
-    assertNotNull(dayTextViews[expectedCellIndex].background)
-    dayTextViews.forEachIndexed { cellIndex, dayTextView ->
-        if (cellIndex != expectedCellIndex) {
-            assertNull("unexpected background at cell $cellIndex", dayTextView.background)
-        }
-    }
+    assertNotNull(
+        widget.dayCells()[expectedCellIndex]
+            .findViewById<View>(R.id.calendar_today_outline)
+            .background,
+    )
 }
 
 private fun strings(range: IntRange): List<String> = range.map { it.toString() }
