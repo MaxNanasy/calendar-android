@@ -41,14 +41,15 @@ internal fun createCalendarWidgetViews(
     clock: Clock = Clock.systemDefaultZone(),
     locale: Locale = Locale.getDefault(),
 ): RemoteViews {
-    val month = YearMonth.from(LocalDate.now(clock))
+    val today = LocalDate.now(clock)
+    val month = YearMonth.from(today)
 
     return RemoteViews(context.packageName, R.layout.calendar_widget).apply {
         setTextViewText(R.id.widget_title, monthTitleFormatter(locale).format(month))
         removeAllViews(R.id.calendar_weekday_grid)
         removeAllViews(R.id.calendar_day_grid)
         addWeekdayHeaders(context, locale)
-        addMonthDays(context, locale, month)
+        addMonthDays(context, locale, month, today)
     }
 }
 
@@ -75,6 +76,7 @@ private fun RemoteViews.addMonthDays(
     context: Context,
     locale: Locale,
     month: YearMonth,
+    today: LocalDate,
 ) {
     val firstDayOfWeek = WeekFields.of(locale).firstDayOfWeek
     val firstOfMonth = month.atDay(1)
@@ -83,11 +85,19 @@ private fun RemoteViews.addMonthDays(
 
     repeat(totalDayCells) { cellIndex ->
         val dayOfMonth = cellIndex - leadingEmptyCells + 1
+        val isMonthDay = dayOfMonth in 1..month.lengthOfMonth()
         val day = RemoteViews(context.packageName, R.layout.calendar_day_cell).apply {
             setTextViewText(
                 R.id.calendar_day_text,
-                if (dayOfMonth in 1..month.lengthOfMonth()) dayOfMonth.toString() else "",
+                if (isMonthDay) dayOfMonth.toString() else "",
             )
+            if (isMonthDay && firstOfMonth.plusDays((dayOfMonth - 1).toLong()) == today) {
+                setInt(
+                    R.id.calendar_day_text,
+                    "setBackgroundResource",
+                    R.drawable.calendar_today_background,
+                )
+            }
         }
 
         addView(R.id.calendar_day_grid, day)
