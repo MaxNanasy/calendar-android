@@ -1,6 +1,9 @@
 package io.github.maxnanasy.calendar
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.GridLayout
@@ -45,10 +48,42 @@ class CalendarWidgetProviderTest {
         val widget = renderWidget(LocalDate.of(2026, 7, 5))
 
         assertEquals(blanks(3) + strings(1..31) + blanks(8), widget.dayTextValues())
-        assertOnlyHighlightedDayCell(
+        assertOnlyCurrentDayCellMarked(
             widget = widget,
             expectedCellIndex = 7,
             expectedText = "5",
+        )
+    }
+
+    @Test
+    fun highlightsMajorMoonEventsWithHeartChakraGreen() {
+        val widget = renderWidget(LocalDate.of(2026, 7, 5))
+
+        assertEquals(listOf("7", "14", "21", "29"), widget.greenDayTextValues())
+    }
+
+    @Test
+    fun marksCurrentDayWhenItIsAlsoMajorMoonEvent() {
+        val widget = renderWidget(LocalDate.of(2026, 7, 7))
+
+        assertEquals(listOf("7", "14", "21", "29"), widget.greenDayTextValues())
+        assertOnlyCurrentDayCellMarked(
+            widget = widget,
+            expectedCellIndex = 9,
+            expectedText = "7",
+        )
+    }
+
+    @Test
+    fun calculatesMajorMoonEventDaysInNewYork() {
+        assertEquals(
+            setOf(
+                LocalDate.of(2026, 7, 7),
+                LocalDate.of(2026, 7, 14),
+                LocalDate.of(2026, 7, 21),
+                LocalDate.of(2026, 7, 29),
+            ),
+            majorMoonEventDaysInNewYork(YearMonth.of(2026, 7)),
         )
     }
 
@@ -71,7 +106,7 @@ class CalendarWidgetProviderTest {
         updatedViews.reapply(context, widget)
 
         assertEquals(blanks(6) + strings(1..31) + blanks(5), widget.dayTextValues())
-        assertOnlyHighlightedDayCell(
+        assertOnlyCurrentDayCellMarked(
             widget = widget,
             expectedCellIndex = 36,
             expectedText = "31",
@@ -117,12 +152,32 @@ private fun GridLayout.textViews(textViewId: Int): List<TextView> =
         getChildAt(childIndex).findViewById(textViewId)
     }
 
-private fun View.highlightedDayCellIndexes(): List<Int> =
-    dayTextViews().mapIndexedNotNull { cellIndex, textView ->
-        if (textView.background == null) null else cellIndex
+private fun View.greenDayTextValues(): List<String> =
+    dayTextViews().filter { dayTextView ->
+        dayTextView.hasHeartChakraGreenBackground()
+    }.map { dayTextView ->
+        dayTextView.text.toString()
     }
 
-private fun assertOnlyHighlightedDayCell(
+private fun TextView.hasHeartChakraGreenBackground(): Boolean {
+    val dayBackground = background
+
+    return when (dayBackground) {
+        is ColorDrawable -> dayBackground.color == Color.parseColor(HEART_CHAKRA_GREEN)
+        is GradientDrawable -> dayBackground.color?.defaultColor == Color.parseColor(HEART_CHAKRA_GREEN)
+        else -> false
+    }
+}
+
+private fun TextView.hasCurrentDayMarkerBackground(): Boolean =
+    background is GradientDrawable
+
+private fun View.currentDayCellIndexes(): List<Int> =
+    dayTextViews().mapIndexedNotNull { cellIndex, textView ->
+        if (textView.hasCurrentDayMarkerBackground()) cellIndex else null
+    }
+
+private fun assertOnlyCurrentDayCellMarked(
     widget: View,
     expectedCellIndex: Int,
     expectedText: String,
@@ -130,14 +185,14 @@ private fun assertOnlyHighlightedDayCell(
     val dayTextViews = widget.dayTextViews()
 
     assertEquals(
-        "highlighted day cell indexes",
+        "current day marker cell indexes",
         listOf(expectedCellIndex),
-        widget.highlightedDayCellIndexes(),
+        widget.currentDayCellIndexes(),
     )
     assertEquals(expectedText, dayTextViews[expectedCellIndex].text.toString())
     assertNotNull(dayTextViews[expectedCellIndex].background)
     dayTextViews.forEachIndexed { cellIndex, dayTextView ->
-        if (cellIndex != expectedCellIndex) {
+        if (cellIndex != expectedCellIndex && !dayTextView.hasHeartChakraGreenBackground()) {
             assertNull("unexpected background at cell $cellIndex", dayTextView.background)
         }
     }
