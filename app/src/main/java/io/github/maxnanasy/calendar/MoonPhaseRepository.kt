@@ -16,7 +16,6 @@ internal class MoonPhaseRepository(
 ) {
     fun majorMoonEventDaysInNewYork(month: YearMonth): MajorMoonEventDays {
         val moonPhaseEvents = moonPhaseEvents(resources)
-        val searchStartNanos = System.nanoTime()
         val monthStart = month.atDay(1).atStartOfDay(MOON_EVENT_ZONE).toInstant()
         val monthEnd = month.plusMonths(1).atDay(1).atStartOfDay(MOON_EVENT_ZONE).toInstant()
         val eventDays = mutableSetOf<LocalDate>()
@@ -29,16 +28,16 @@ internal class MoonPhaseRepository(
 
         return MajorMoonEventDays(
             days = eventDays,
+            moonPhaseDataFileContentLoadingElapsed = moonPhaseEvents.fileContentLoadingElapsed,
             moonPhaseDataProcessingElapsed = moonPhaseEvents.processingElapsed,
-            moonEventDaySearchElapsed = elapsedSince(searchStartNanos),
         )
     }
 }
 
 internal data class MajorMoonEventDays(
     val days: Set<LocalDate>,
+    val moonPhaseDataFileContentLoadingElapsed: ElapsedTime,
     val moonPhaseDataProcessingElapsed: ElapsedTime,
-    val moonEventDaySearchElapsed: ElapsedTime,
 )
 
 internal data class ElapsedTime(
@@ -60,39 +59,54 @@ private fun moonPhaseEvents(resources: Resources): MoonPhaseEvents =
     }
 
 private fun loadMoonPhaseEventsFromResources(resources: Resources): MoonPhaseEvents {
-    val loadStartNanos = System.nanoTime()
-    val events = loadMoonPhaseEvents(
+    val processingStartNanos = System.nanoTime()
+    val loadedEvents = loadMoonPhaseEvents(
         resources.openRawResource(R.raw.moon_phase_data_1700_2100),
     )
 
     return MoonPhaseEvents(
-        events = events,
-        processingElapsed = elapsedSince(loadStartNanos),
+        events = loadedEvents.events,
+        fileContentLoadingElapsed = loadedEvents.fileContentLoadingElapsed,
+        processingElapsed = elapsedSince(processingStartNanos),
     )
 }
 
-private fun loadMoonPhaseEvents(inputStream: InputStream): List<MoonPhaseEvent> =
+private fun loadMoonPhaseEvents(inputStream: InputStream): LoadedMoonPhaseEvents =
     inputStream.bufferedReader().use { reader ->
-        val header = reader.readLine()
+        var fileContentLoadingNanos = 0L
+        fun readLineWithTiming(): String? {
+            val readStartNanos = System.nanoTime()
+            val line = reader.readLine()
+            fileContentLoadingNanos += System.nanoTime() - readStartNanos
+            return line
+        }
+
+        val header = readLineWithTiming()
         check(header == MOON_PHASE_DATA_HEADER) {
             "Expected moon phase data header $MOON_PHASE_DATA_HEADER but found $header"
         }
 
         val events = mutableListOf<MoonPhaseEvent>()
-        reader.lineSequence().forEachIndexed { rowIndex, line ->
+        var lineNumber = 2
+        while (true) {
+            val line = readLineWithTiming() ?: break
             if (line.isNotBlank()) {
-                val event = parseMoonPhaseEvent(rowIndex + 2, line)
+                val event = parseMoonPhaseEvent(lineNumber, line)
                 val previousEvent = events.lastOrNull()
                 check(previousEvent == null || previousEvent.instant < event.instant) {
-                    "Moon phase data instants must be strictly increasing, but row ${rowIndex + 2} " +
+                    "Moon phase data instants must be strictly increasing, but row $lineNumber " +
                         "has ${event.instant} at or before ${previousEvent?.instant}"
                 }
                 events += event
             }
+            lineNumber += 1
         }
 
         check(events.isNotEmpty()) { "Moon phase data is empty" }
-        events
+        LoadedMoonPhaseEvents(
+            events = events,
+            fileContentLoadingElapsed = ElapsedTime(nanoseconds = fileContentLoadingNanos),
+        )
     }
 
 private fun elapsedSince(startNanos: Long): ElapsedTime =
@@ -132,7 +146,13 @@ private fun parseMoonPhaseInstant(value: String, lineNumber: Int): Instant =
 
 private data class MoonPhaseEvents(
     val events: List<MoonPhaseEvent>,
+    val fileContentLoadingElapsed: ElapsedTime,
     val processingElapsed: ElapsedTime,
+)
+
+private data class LoadedMoonPhaseEvents(
+    val events: List<MoonPhaseEvent>,
+    val fileContentLoadingElapsed: ElapsedTime,
 )
 
 private data class MoonPhaseEvent(

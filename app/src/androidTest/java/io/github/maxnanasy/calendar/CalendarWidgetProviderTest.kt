@@ -82,8 +82,8 @@ class CalendarWidgetProviderTest {
 
         assertEquals("title line count", 3, titleLines.size)
         assertEquals("July 2026", titleLines[0])
-        assertElapsedTimeText("CSV processed in", titleLines[1])
-        assertElapsedTimeText("Moon events found in", titleLines[2])
+        assertElapsedTimeText("CSV file content loaded in", titleLines[1])
+        assertElapsedTimeText("CSV total processing took", titleLines[2])
     }
 
     @Test

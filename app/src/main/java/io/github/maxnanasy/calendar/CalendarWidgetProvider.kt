@@ -69,8 +69,9 @@ private fun widgetTitleText(
 ): String =
     listOf(
         monthTitleFormatter(locale).format(month),
-        "CSV processed in ${moonEventDays.moonPhaseDataProcessingElapsed.formatElapsedTime()}",
-        "Moon events found in ${moonEventDays.moonEventDaySearchElapsed.formatElapsedTime()}",
+        "CSV file content loaded in " +
+            moonEventDays.moonPhaseDataFileContentLoadingElapsed.formatElapsedTime(),
+        "CSV total processing took ${moonEventDays.moonPhaseDataProcessingElapsed.formatElapsedTime()}",
     ).joinToString(separator = "\n")
 
 private fun ElapsedTime.formatElapsedTime(): String =
