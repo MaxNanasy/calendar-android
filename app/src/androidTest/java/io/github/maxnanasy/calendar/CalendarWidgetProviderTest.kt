@@ -80,10 +80,15 @@ class CalendarWidgetProviderTest {
         val widget = renderWidget(LocalDate.of(2026, 7, 5))
         val titleLines = widget.titleText().lines()
 
-        assertEquals("title line count", 3, titleLines.size)
+        assertEquals("title line count", 8, titleLines.size)
         assertEquals("July 2026", titleLines[0])
         assertElapsedTimeText("CSV file content loaded in", titleLines[1])
-        assertElapsedTimeText("CSV total processing took", titleLines[2])
+        assertElapsedTimeText("CSV columns parsed in", titleLines[2])
+        assertElapsedTimeText("CSV moon phases validated in", titleLines[3])
+        assertElapsedTimeText("CSV instants parsed in", titleLines[4])
+        assertElapsedTimeText("CSV sources validated in", titleLines[5])
+        assertElapsedTimeText("CSV chronology validated in", titleLines[6])
+        assertElapsedTimeText("CSV total processing took", titleLines[7])
     }
 
     @Test

@@ -66,13 +66,20 @@ private fun widgetTitleText(
     locale: Locale,
     month: YearMonth,
     moonEventDays: MajorMoonEventDays,
-): String =
-    listOf(
+): String {
+    val processingElapsed = moonEventDays.moonPhaseDataProcessingElapsed
+
+    return listOf(
         monthTitleFormatter(locale).format(month),
-        "CSV file content loaded in " +
-            moonEventDays.moonPhaseDataFileContentLoadingElapsed.formatElapsedTime(),
-        "CSV total processing took ${moonEventDays.moonPhaseDataProcessingElapsed.formatElapsedTime()}",
+        "CSV file content loaded in ${processingElapsed.fileContentLoading.formatElapsedTime()}",
+        "CSV columns parsed in ${processingElapsed.columnParsing.formatElapsedTime()}",
+        "CSV moon phases validated in ${processingElapsed.moonPhaseValidation.formatElapsedTime()}",
+        "CSV instants parsed in ${processingElapsed.instantParsing.formatElapsedTime()}",
+        "CSV sources validated in ${processingElapsed.sourceValidation.formatElapsedTime()}",
+        "CSV chronology validated in ${processingElapsed.chronologicalValidation.formatElapsedTime()}",
+        "CSV total processing took ${processingElapsed.totalProcessing.formatElapsedTime()}",
     ).joinToString(separator = "\n")
+}
 
 private fun ElapsedTime.formatElapsedTime(): String =
     String.format(Locale.US, "%.2f ms", milliseconds)
