@@ -17,6 +17,7 @@ import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CalendarWidgetProviderTest {
@@ -75,6 +76,17 @@ class CalendarWidgetProviderTest {
     }
 
     @Test
+    fun includesElapsedTimingTextInTitle() {
+        val widget = renderWidget(LocalDate.of(2026, 7, 5))
+        val titleLines = widget.titleText().lines()
+
+        assertEquals("title line count", 3, titleLines.size)
+        assertEquals("July 2026", titleLines[0])
+        assertElapsedTimeText("CSV processed in", titleLines[1])
+        assertElapsedTimeText("Moon events found in", titleLines[2])
+    }
+
+    @Test
     fun calculatesMajorMoonEventDaysInNewYork() {
         assertEquals(
             setOf(
@@ -84,7 +96,8 @@ class CalendarWidgetProviderTest {
                 LocalDate.of(2026, 7, 29),
             ),
             MoonPhaseRepository(context.resources)
-                .majorMoonEventDaysInNewYork(YearMonth.of(2026, 7)),
+                .majorMoonEventDaysInNewYork(YearMonth.of(2026, 7))
+                .days,
         )
     }
 
@@ -136,6 +149,8 @@ private val SIX_ROW_MONTH: YearMonth = YearMonth.of(2026, 8)
 
 private fun dateClock(date: LocalDate): Clock =
     Clock.fixed(date.atStartOfDay(TEST_ZONE).toInstant(), TEST_ZONE)
+
+private fun View.titleText(): String = findViewById<TextView>(R.id.widget_title).text.toString()
 
 private fun View.dayTextValues(): List<String> = dayTextViews().map { it.text.toString() }
 
@@ -197,6 +212,13 @@ private fun assertOnlyCurrentDayCellMarked(
             assertNull("unexpected background at cell $cellIndex", dayTextView.background)
         }
     }
+}
+
+private fun assertElapsedTimeText(label: String, line: String) {
+    assertTrue(
+        "Expected $label elapsed time but found $line",
+        line.matches(Regex("${Regex.escape(label)} \\d+\\.\\d{2} ms")),
+    )
 }
 
 private fun strings(range: IntRange): List<String> = range.map { it.toString() }

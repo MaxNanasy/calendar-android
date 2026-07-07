@@ -51,15 +51,30 @@ internal fun createCalendarWidgetViews(
 ): RemoteViews {
     val today = LocalDate.now(clock)
     val month = YearMonth.from(today)
+    val moonEventDays = moonPhaseRepository.majorMoonEventDaysInNewYork(month)
 
     return RemoteViews(context.packageName, R.layout.calendar_widget).apply {
-        setTextViewText(R.id.widget_title, monthTitleFormatter(locale).format(month))
+        setTextViewText(R.id.widget_title, widgetTitleText(locale, month, moonEventDays))
         removeAllViews(R.id.calendar_weekday_grid)
         removeAllViews(R.id.calendar_day_grid)
         addWeekdayHeaders(context, locale)
-        addMonthDays(context, locale, month, today, moonPhaseRepository)
+        addMonthDays(context, locale, month, today, moonEventDays.days)
     }
 }
+
+private fun widgetTitleText(
+    locale: Locale,
+    month: YearMonth,
+    moonEventDays: MajorMoonEventDays,
+): String =
+    listOf(
+        monthTitleFormatter(locale).format(month),
+        "CSV processed in ${moonEventDays.moonPhaseDataProcessingElapsed.formatElapsedTime()}",
+        "Moon events found in ${moonEventDays.moonEventDaySearchElapsed.formatElapsedTime()}",
+    ).joinToString(separator = "\n")
+
+private fun ElapsedTime.formatElapsedTime(): String =
+    String.format(Locale.US, "%.2f ms", milliseconds)
 
 private fun monthTitleFormatter(locale: Locale): DateTimeFormatter =
     DateTimeFormatter.ofPattern("LLLL yyyy", locale)
@@ -85,13 +100,12 @@ private fun RemoteViews.addMonthDays(
     locale: Locale,
     month: YearMonth,
     today: LocalDate,
-    moonPhaseRepository: MoonPhaseRepository,
+    moonEventDays: Set<LocalDate>,
 ) {
     val firstDayOfWeek = WeekFields.of(locale).firstDayOfWeek
     val firstOfMonth = month.atDay(1)
     val leadingEmptyCells = daysFromWeekStart(firstOfMonth.dayOfWeek, firstDayOfWeek)
     val totalDayCells = CALENDAR_ROWS * DAYS_PER_WEEK
-    val moonEventDays = moonPhaseRepository.majorMoonEventDaysInNewYork(month)
     val moonEventBackgroundColor = Color.parseColor(HEART_CHAKRA_GREEN)
 
     repeat(totalDayCells) { cellIndex ->
