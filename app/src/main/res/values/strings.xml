@@ -2,11 +2,11 @@
 <resources>
     <string name="app_name">Calendar</string>
     <string name="widget_current_month">Current month</string>
-    <string name="widget_current_month_control">Home</string>
+    <string name="widget_current_month_control">○</string>
     <string name="widget_description">Calendar home screen widget</string>
     <string name="widget_name">Calendar</string>
     <string name="widget_next_month">Next month</string>
-    <string name="widget_next_month_control">Next</string>
+    <string name="widget_next_month_control">→</string>
     <string name="widget_previous_month">Previous month</string>
-    <string name="widget_previous_month_control">Back</string>
+    <string name="widget_previous_month_control">←</string>
 </resources>
