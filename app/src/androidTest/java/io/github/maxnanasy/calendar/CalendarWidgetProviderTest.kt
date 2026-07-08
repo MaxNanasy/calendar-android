@@ -44,6 +44,18 @@ class CalendarWidgetProviderTest {
     }
 
     @Test
+    fun rendersDisplayedMonthSeparatelyFromCurrentMonth() {
+        val widget = renderWidget(
+            date = LocalDate.of(2026, 7, 5),
+            displayedMonth = SIX_ROW_MONTH,
+        )
+
+        assertEquals("August 2026", widget.widgetTitleText())
+        assertEquals(blanks(6) + strings(1..31) + blanks(5), widget.dayTextValues())
+        assertEquals(emptyList<Int>(), widget.currentDayCellIndexes())
+    }
+
+    @Test
     fun keepsDayTextOnTopOfEffectLayers() {
         val widget = renderWidget(LocalDate.of(2026, 7, 7))
         val dayCell = widget.dayCells()[9]
@@ -112,10 +124,95 @@ class CalendarWidgetProviderTest {
         )
     }
 
+    @Test
+    fun automaticRefreshAdvancesDisplayedMonthWhenTrackingCurrentMonth() {
+        val monthState = CalendarWidgetMonthState(
+            displayedMonth = FIVE_ROW_MONTH,
+            lastObservedCurrentMonth = FIVE_ROW_MONTH,
+        )
+
+        assertEquals(
+            CalendarWidgetMonthState(
+                displayedMonth = SIX_ROW_MONTH,
+                lastObservedCurrentMonth = SIX_ROW_MONTH,
+            ),
+            monthState.updatedFor(CalendarWidgetMonthUpdate.AUTOMATIC_REFRESH, SIX_ROW_MONTH),
+        )
+    }
+
+    @Test
+    fun automaticRefreshPreservesManualMonthWhenNotTrackingCurrentMonth() {
+        val manualMonth = YearMonth.of(2026, 9)
+        val monthState = CalendarWidgetMonthState(
+            displayedMonth = manualMonth,
+            lastObservedCurrentMonth = FIVE_ROW_MONTH,
+        )
+
+        assertEquals(
+            CalendarWidgetMonthState(
+                displayedMonth = manualMonth,
+                lastObservedCurrentMonth = SIX_ROW_MONTH,
+            ),
+            monthState.updatedFor(CalendarWidgetMonthUpdate.AUTOMATIC_REFRESH, SIX_ROW_MONTH),
+        )
+    }
+
+    @Test
+    fun previousMonthNavigationMovesDisplayedMonthAndUpdatesObservedCurrentMonth() {
+        val monthState = CalendarWidgetMonthState(
+            displayedMonth = SIX_ROW_MONTH,
+            lastObservedCurrentMonth = FIVE_ROW_MONTH,
+        )
+
+        assertEquals(
+            CalendarWidgetMonthState(
+                displayedMonth = FIVE_ROW_MONTH,
+                lastObservedCurrentMonth = SIX_ROW_MONTH,
+            ),
+            monthState.updatedFor(CalendarWidgetMonthUpdate.PREVIOUS_MONTH, SIX_ROW_MONTH),
+        )
+    }
+
+    @Test
+    fun currentMonthNavigationShowsCurrentMonthAndUpdatesObservedCurrentMonth() {
+        val manualMonth = YearMonth.of(2026, 9)
+        val monthState = CalendarWidgetMonthState(
+            displayedMonth = manualMonth,
+            lastObservedCurrentMonth = FIVE_ROW_MONTH,
+        )
+
+        assertEquals(
+            CalendarWidgetMonthState(
+                displayedMonth = SIX_ROW_MONTH,
+                lastObservedCurrentMonth = SIX_ROW_MONTH,
+            ),
+            monthState.updatedFor(CalendarWidgetMonthUpdate.CURRENT_MONTH, SIX_ROW_MONTH),
+        )
+    }
+
+    @Test
+    fun nextMonthNavigationMovesDisplayedMonthAndUpdatesObservedCurrentMonth() {
+        val monthState = CalendarWidgetMonthState(
+            displayedMonth = FIVE_ROW_MONTH,
+            lastObservedCurrentMonth = FIVE_ROW_MONTH,
+        )
+
+        assertEquals(
+            CalendarWidgetMonthState(
+                displayedMonth = SIX_ROW_MONTH,
+                lastObservedCurrentMonth = FIVE_ROW_MONTH,
+            ),
+            monthState.updatedFor(CalendarWidgetMonthUpdate.NEXT_MONTH, FIVE_ROW_MONTH),
+        )
+    }
+
     private fun renderWidget(month: YearMonth): View = renderWidget(month.atDay(1))
 
     private fun renderWidget(date: LocalDate): View =
         calendarWidgetViewsFor(date).apply(context, FrameLayout(context))
+
+    private fun renderWidget(date: LocalDate, displayedMonth: YearMonth): View =
+        calendarWidgetViewsFor(date, displayedMonth).apply(context, FrameLayout(context))
 
     private fun calendarWidgetViewsFor(month: YearMonth) = calendarWidgetViewsFor(month.atDay(1))
 
@@ -123,6 +220,14 @@ class CalendarWidgetProviderTest {
         createCalendarWidgetViews(
             context = context,
             clock = dateClock(date),
+            locale = Locale.US,
+        )
+
+    private fun calendarWidgetViewsFor(date: LocalDate, displayedMonth: YearMonth) =
+        createCalendarWidgetViews(
+            context = context,
+            clock = dateClock(date),
+            displayedMonth = displayedMonth,
             locale = Locale.US,
         )
 }
@@ -134,6 +239,8 @@ private val SIX_ROW_MONTH: YearMonth = YearMonth.of(2026, 8)
 
 private fun dateClock(date: LocalDate): Clock =
     Clock.fixed(date.atStartOfDay(TEST_ZONE).toInstant(), TEST_ZONE)
+
+private fun View.widgetTitleText(): String = findViewById<TextView>(R.id.widget_title).text.toString()
 
 private fun View.dayTextValues(): List<String> = dayTextViews().map { it.text.toString() }
 

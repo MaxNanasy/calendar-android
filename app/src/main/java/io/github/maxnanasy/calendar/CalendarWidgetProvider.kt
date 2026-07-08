@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.view.View
 import android.widget.RemoteViews
 import java.time.Clock
@@ -23,7 +24,17 @@ import java.util.Locale
 private const val DAYS_PER_WEEK = 7
 private const val CALENDAR_ROWS = 6
 private const val REFRESH_WIDGETS_ACTION = "io.github.maxnanasy.calendar.action.REFRESH_WIDGETS"
+private const val SHOW_PREVIOUS_MONTH_ACTION = "io.github.maxnanasy.calendar.action.SHOW_PREVIOUS_MONTH"
+private const val SHOW_CURRENT_MONTH_ACTION = "io.github.maxnanasy.calendar.action.SHOW_CURRENT_MONTH"
+private const val SHOW_NEXT_MONTH_ACTION = "io.github.maxnanasy.calendar.action.SHOW_NEXT_MONTH"
 private const val REFRESH_WIDGETS_REQUEST_CODE = 0
+private const val WIDGET_MONTH_ACTION_REQUEST_CODE_FACTOR = 4
+private const val PREVIOUS_MONTH_REQUEST_CODE_OFFSET = 1
+private const val CURRENT_MONTH_REQUEST_CODE_OFFSET = 2
+private const val NEXT_MONTH_REQUEST_CODE_OFFSET = 3
+private const val CALENDAR_WIDGET_MONTH_PREFERENCES = "calendar_widget_month_state"
+private const val DISPLAYED_MONTH_KEY_PREFIX = "displayed_month_"
+private const val LAST_OBSERVED_CURRENT_MONTH_KEY_PREFIX = "last_observed_current_month_"
 private val DAILY_REFRESH_WINDOW: Duration = Duration.ofMinutes(30)
 
 class CalendarWidgetProvider : AppWidgetProvider() {
@@ -39,6 +50,18 @@ class CalendarWidgetProvider : AppWidgetProvider() {
                 updateAllCalendarWidgets(context)
                 scheduleNextCalendarWidgetRefresh(context)
             }
+            SHOW_PREVIOUS_MONTH_ACTION -> {
+                updateSelectedCalendarWidget(context, intent, CalendarWidgetMonthUpdate.PREVIOUS_MONTH)
+                scheduleNextCalendarWidgetRefresh(context)
+            }
+            SHOW_CURRENT_MONTH_ACTION -> {
+                updateSelectedCalendarWidget(context, intent, CalendarWidgetMonthUpdate.CURRENT_MONTH)
+                scheduleNextCalendarWidgetRefresh(context)
+            }
+            SHOW_NEXT_MONTH_ACTION -> {
+                updateSelectedCalendarWidget(context, intent, CalendarWidgetMonthUpdate.NEXT_MONTH)
+                scheduleNextCalendarWidgetRefresh(context)
+            }
         }
     }
 
@@ -48,6 +71,13 @@ class CalendarWidgetProvider : AppWidgetProvider() {
 
     override fun onDisabled(context: Context) {
         cancelNextCalendarWidgetRefresh(context)
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        appWidgetIds.forEach { appWidgetId ->
+            clearCalendarWidgetMonthState(context, appWidgetId)
+        }
     }
 
     override fun onUpdate(
@@ -60,21 +90,50 @@ class CalendarWidgetProvider : AppWidgetProvider() {
     }
 }
 
-private fun updateAllCalendarWidgets(context: Context) {
+private fun updateSelectedCalendarWidget(
+    context: Context,
+    intent: Intent,
+    monthUpdate: CalendarWidgetMonthUpdate,
+) {
+    val appWidgetManager = AppWidgetManager.getInstance(context)
+    val appWidgetId = intent.getIntExtra(
+        AppWidgetManager.EXTRA_APPWIDGET_ID,
+        AppWidgetManager.INVALID_APPWIDGET_ID,
+    )
+
+    if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+        updateAllCalendarWidgets(context, monthUpdate)
+        return
+    }
+
+    updateCalendarWidget(
+        context = context,
+        appWidgetManager = appWidgetManager,
+        appWidgetId = appWidgetId,
+        moonPhaseRepository = MoonPhaseRepository(context.resources),
+        monthUpdate = monthUpdate,
+    )
+}
+
+private fun updateAllCalendarWidgets(
+    context: Context,
+    monthUpdate: CalendarWidgetMonthUpdate = CalendarWidgetMonthUpdate.AUTOMATIC_REFRESH,
+) {
     val appWidgetManager = AppWidgetManager.getInstance(context)
     val appWidgetIds = appWidgetManager.getAppWidgetIds(calendarWidgetComponentName(context))
 
-    updateCalendarWidgets(context, appWidgetManager, appWidgetIds)
+    updateCalendarWidgets(context, appWidgetManager, appWidgetIds, monthUpdate)
 }
 
 private fun updateCalendarWidgets(
     context: Context,
     appWidgetManager: AppWidgetManager,
     appWidgetIds: IntArray,
+    monthUpdate: CalendarWidgetMonthUpdate = CalendarWidgetMonthUpdate.AUTOMATIC_REFRESH,
 ) {
     val moonPhaseRepository = MoonPhaseRepository(context.resources)
     appWidgetIds.forEach { appWidgetId ->
-        updateCalendarWidget(context, appWidgetManager, appWidgetId, moonPhaseRepository)
+        updateCalendarWidget(context, appWidgetManager, appWidgetId, moonPhaseRepository, monthUpdate)
     }
 }
 
@@ -83,10 +142,24 @@ private fun updateCalendarWidget(
     appWidgetManager: AppWidgetManager,
     appWidgetId: Int,
     moonPhaseRepository: MoonPhaseRepository,
+    monthUpdate: CalendarWidgetMonthUpdate = CalendarWidgetMonthUpdate.AUTOMATIC_REFRESH,
+    clock: Clock = Clock.systemDefaultZone(),
 ) {
+    val today = LocalDate.now(clock)
+    val currentMonth = YearMonth.from(today)
+    val monthState = readCalendarWidgetMonthState(context, appWidgetId, currentMonth)
+        .updatedFor(monthUpdate, currentMonth)
+
+    saveCalendarWidgetMonthState(context, appWidgetId, monthState)
     appWidgetManager.updateAppWidget(
         appWidgetId,
-        createCalendarWidgetViews(context, moonPhaseRepository = moonPhaseRepository),
+        createCalendarWidgetViews(
+            context = context,
+            appWidgetId = appWidgetId,
+            clock = clock,
+            displayedMonth = monthState.displayedMonth,
+            moonPhaseRepository = moonPhaseRepository,
+        ),
     )
 }
 
@@ -140,22 +213,111 @@ private fun refreshWidgetsPendingIntent(context: Context): PendingIntent =
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+private fun calendarWidgetMonthActionPendingIntent(
+    context: Context,
+    appWidgetId: Int,
+    action: CalendarWidgetMonthAction,
+): PendingIntent =
+    PendingIntent.getBroadcast(
+        context,
+        calendarWidgetMonthActionRequestCode(appWidgetId, action),
+        Intent(context, CalendarWidgetProvider::class.java)
+            .setAction(action.intentAction)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+private fun calendarWidgetMonthActionRequestCode(
+    appWidgetId: Int,
+    action: CalendarWidgetMonthAction,
+): Int = appWidgetId * WIDGET_MONTH_ACTION_REQUEST_CODE_FACTOR + action.requestCodeOffset
+
+private fun readCalendarWidgetMonthState(
+    context: Context,
+    appWidgetId: Int,
+    currentMonth: YearMonth,
+): CalendarWidgetMonthState {
+    val preferences = calendarWidgetMonthPreferences(context)
+
+    return CalendarWidgetMonthState(
+        displayedMonth = preferences.getYearMonth(displayedMonthKey(appWidgetId)) ?: currentMonth,
+        lastObservedCurrentMonth = preferences.getYearMonth(
+            lastObservedCurrentMonthKey(appWidgetId),
+        ) ?: currentMonth,
+    )
+}
+
+private fun saveCalendarWidgetMonthState(
+    context: Context,
+    appWidgetId: Int,
+    monthState: CalendarWidgetMonthState,
+) {
+    calendarWidgetMonthPreferences(context)
+        .edit()
+        .putString(displayedMonthKey(appWidgetId), monthState.displayedMonth.toString())
+        .putString(
+            lastObservedCurrentMonthKey(appWidgetId),
+            monthState.lastObservedCurrentMonth.toString(),
+        )
+        .apply()
+}
+
+private fun clearCalendarWidgetMonthState(context: Context, appWidgetId: Int) {
+    calendarWidgetMonthPreferences(context)
+        .edit()
+        .remove(displayedMonthKey(appWidgetId))
+        .remove(lastObservedCurrentMonthKey(appWidgetId))
+        .apply()
+}
+
+private fun calendarWidgetMonthPreferences(context: Context): SharedPreferences =
+    context.getSharedPreferences(CALENDAR_WIDGET_MONTH_PREFERENCES, Context.MODE_PRIVATE)
+
+private fun SharedPreferences.getYearMonth(key: String): YearMonth? =
+    getString(key, null)?.let { value ->
+        runCatching { YearMonth.parse(value) }.getOrNull()
+    }
+
+private fun displayedMonthKey(appWidgetId: Int): String = "$DISPLAYED_MONTH_KEY_PREFIX$appWidgetId"
+
+private fun lastObservedCurrentMonthKey(appWidgetId: Int): String =
+    "$LAST_OBSERVED_CURRENT_MONTH_KEY_PREFIX$appWidgetId"
+
 internal fun createCalendarWidgetViews(
     context: Context,
+    appWidgetId: Int? = null,
     clock: Clock = Clock.systemDefaultZone(),
+    displayedMonth: YearMonth = YearMonth.from(LocalDate.now(clock)),
     locale: Locale = Locale.getDefault(),
     moonPhaseRepository: MoonPhaseRepository = MoonPhaseRepository(context.resources),
 ): RemoteViews {
     val today = LocalDate.now(clock)
-    val month = YearMonth.from(today)
 
     return RemoteViews(context.packageName, R.layout.calendar_widget).apply {
-        setTextViewText(R.id.widget_title, monthTitleFormatter(locale).format(month))
+        setTextViewText(R.id.widget_title, monthTitleFormatter(locale).format(displayedMonth))
+        appWidgetId?.let { widgetId ->
+            addCalendarWidgetControlPendingIntents(context, widgetId)
+        }
         removeAllViews(R.id.calendar_weekday_grid)
         removeAllViews(R.id.calendar_day_grid)
         addWeekdayHeaders(context, locale)
-        addMonthDays(context, locale, month, today, moonPhaseRepository)
+        addMonthDays(context, locale, displayedMonth, today, moonPhaseRepository)
     }
+}
+
+private fun RemoteViews.addCalendarWidgetControlPendingIntents(context: Context, appWidgetId: Int) {
+    setOnClickPendingIntent(
+        R.id.widget_previous_month,
+        calendarWidgetMonthActionPendingIntent(context, appWidgetId, CalendarWidgetMonthAction.PREVIOUS),
+    )
+    setOnClickPendingIntent(
+        R.id.widget_current_month,
+        calendarWidgetMonthActionPendingIntent(context, appWidgetId, CalendarWidgetMonthAction.CURRENT),
+    )
+    setOnClickPendingIntent(
+        R.id.widget_next_month,
+        calendarWidgetMonthActionPendingIntent(context, appWidgetId, CalendarWidgetMonthAction.NEXT),
+    )
 }
 
 private fun monthTitleFormatter(locale: Locale): DateTimeFormatter =
@@ -215,4 +377,43 @@ private fun daysFromWeekStart(dayOfWeek: DayOfWeek, firstDayOfWeek: DayOfWeek): 
     val days = dayOfWeek.value - firstDayOfWeek.value
 
     return if (days >= 0) days else days + DAYS_PER_WEEK
+}
+
+internal data class CalendarWidgetMonthState(
+    val displayedMonth: YearMonth,
+    val lastObservedCurrentMonth: YearMonth,
+)
+
+internal fun CalendarWidgetMonthState.updatedFor(
+    monthUpdate: CalendarWidgetMonthUpdate,
+    currentMonth: YearMonth,
+): CalendarWidgetMonthState {
+    val updatedDisplayedMonth = when (monthUpdate) {
+        CalendarWidgetMonthUpdate.AUTOMATIC_REFRESH ->
+            if (displayedMonth == lastObservedCurrentMonth) currentMonth else displayedMonth
+        CalendarWidgetMonthUpdate.PREVIOUS_MONTH -> displayedMonth.minusMonths(1)
+        CalendarWidgetMonthUpdate.CURRENT_MONTH -> currentMonth
+        CalendarWidgetMonthUpdate.NEXT_MONTH -> displayedMonth.plusMonths(1)
+    }
+
+    return CalendarWidgetMonthState(
+        displayedMonth = updatedDisplayedMonth,
+        lastObservedCurrentMonth = currentMonth,
+    )
+}
+
+internal enum class CalendarWidgetMonthUpdate {
+    AUTOMATIC_REFRESH,
+    PREVIOUS_MONTH,
+    CURRENT_MONTH,
+    NEXT_MONTH,
+}
+
+private enum class CalendarWidgetMonthAction(
+    val intentAction: String,
+    val requestCodeOffset: Int,
+) {
+    PREVIOUS(SHOW_PREVIOUS_MONTH_ACTION, PREVIOUS_MONTH_REQUEST_CODE_OFFSET),
+    CURRENT(SHOW_CURRENT_MONTH_ACTION, CURRENT_MONTH_REQUEST_CODE_OFFSET),
+    NEXT(SHOW_NEXT_MONTH_ACTION, NEXT_MONTH_REQUEST_CODE_OFFSET),
 }
