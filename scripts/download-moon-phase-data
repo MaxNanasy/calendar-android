@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+
+import argparse
+import csv
+import json
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+USNO_BASE_URL = "https://aa.usno.navy.mil/api/moon/phases/year"
+
+PHASES = {
+    "New Moon": "NEW_MOON",
+    "First Quarter": "FIRST_QUARTER",
+    "Full Moon": "FULL_MOON",
+    "Last Quarter": "LAST_QUARTER",
+}
+
+@dataclass(frozen=True)
+class MoonPhaseEvent:
+    phase: str
+    instant_utc: str
+    source: str = "USNO"
+
+def fetch_year(year: int, request_id: str | None, retries: int) -> dict:
+    params = {"year": str(year)}
+    if request_id:
+        params["ID"] = request_id
+
+    url = f"{USNO_BASE_URL}?{urllib.parse.urlencode(params)}"
+
+    for attempt in range(retries + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:
+                if response.status != 200:
+                    raise RuntimeError(f"HTTP {response.status} for {url}")
+                return json.loads(response.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, RuntimeError) as error:
+            if attempt == retries:
+                raise RuntimeError(f"Failed to fetch {year}: {error}") from error
+            time.sleep(1.0 + attempt)
+
+    raise AssertionError("unreachable")
+
+def normalize_time(value: str) -> str:
+    # USNO phase times are normally HH:MM, but this also tolerates HH:MM:SS.
+    parts = value.strip().split(":")
+    if len(parts) == 2:
+        hour, minute = parts
+        second = "00"
+    elif len(parts) == 3:
+        hour, minute, second = parts
+    else:
+        raise ValueError(f"Unsupported time format: {value!r}")
+
+    return f"{int(hour):02d}:{int(minute):02d}:{int(float(second)):02d}"
+
+def parse_event(item: dict) -> MoonPhaseEvent:
+    usno_phase = item["phase"]
+    if usno_phase not in PHASES:
+        raise ValueError(f"Unknown USNO phase name: {usno_phase!r}")
+
+    date_time = (
+        f"{int(item['year']):04d}-"
+        f"{int(item['month']):02d}-"
+        f"{int(item['day']):02d}T"
+        f"{normalize_time(item['time'])}+00:00"
+    )
+
+    instant = datetime.fromisoformat(date_time).astimezone(timezone.utc)
+    return MoonPhaseEvent(
+        phase=PHASES[usno_phase],
+        instant_utc=instant.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    )
+
+def generate(start_year: int, end_year: int, request_id: str | None, retries: int) -> list[MoonPhaseEvent]:
+    events: list[MoonPhaseEvent] = []
+
+    for year in range(start_year, end_year + 1):
+        payload = fetch_year(year, request_id, retries)
+
+        if "error" in payload:
+            raise RuntimeError(f"USNO returned error for {year}: {payload['error']}")
+
+        phasedata = payload.get("phasedata")
+        if not isinstance(phasedata, list):
+            raise RuntimeError(f"Missing phasedata for {year}")
+
+        for item in phasedata:
+            events.append(parse_event(item))
+
+    events.sort(key=lambda event: event.instant_utc)
+
+    seen = set()
+    duplicates = []
+    for event in events:
+        key = (event.phase, event.instant_utc)
+        if key in seen:
+            duplicates.append(key)
+        seen.add(key)
+
+    if duplicates:
+        raise RuntimeError(f"Duplicate phase events: {duplicates[:5]}")
+
+    return events
+
+def write_csv(events: list[MoonPhaseEvent], output_path: Path) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with output_path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        writer.writerow(["phase", "instant_utc", "source"])
+        for event in events:
+            writer.writerow([event.phase, event.instant_utc, event.source])
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--start-year", type=int, default=1700)
+    parser.add_argument("--end-year", type=int, default=2100)
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("app/src/main/res/raw/moon_phase_data_1700_2100.csv"),
+    )
+    parser.add_argument(
+        "--request-id",
+        default=None,
+        help="Optional USNO ID parameter, max 8 alphanumeric characters.",
+    )
+    parser.add_argument("--retries", type=int, default=2)
+    args = parser.parse_args()
+
+    if args.start_year < 1700 or args.end_year > 2100:
+        raise ValueError("USNO Moon Phases API supports years 1700 through 2100.")
+
+    if args.start_year > args.end_year:
+        raise ValueError("--start-year must be <= --end-year")
+
+    if args.request_id is not None:
+        if not args.request_id.isalnum() or len(args.request_id) > 8 or args.request_id == "AA":
+            raise ValueError("--request-id must be alphanumeric, <= 8 chars, and not 'AA'.")
+
+    events = generate(args.start_year, args.end_year, args.request_id, args.retries)
+    write_csv(events, args.output)
+
+    print(f"Wrote {len(events)} moon phase events to {args.output}")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

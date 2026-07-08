@@ -3,6 +3,7 @@ package io.github.maxnanasy.calendar
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
+import android.view.View
 import android.widget.RemoteViews
 import java.time.Clock
 import java.time.DayOfWeek
@@ -22,8 +23,9 @@ class CalendarWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
+        val moonPhaseRepository = MoonPhaseRepository(context.resources)
         appWidgetIds.forEach { appWidgetId ->
-            updateCalendarWidget(context, appWidgetManager, appWidgetId)
+            updateCalendarWidget(context, appWidgetManager, appWidgetId, moonPhaseRepository)
         }
     }
 }
@@ -32,14 +34,19 @@ private fun updateCalendarWidget(
     context: Context,
     appWidgetManager: AppWidgetManager,
     appWidgetId: Int,
+    moonPhaseRepository: MoonPhaseRepository,
 ) {
-    appWidgetManager.updateAppWidget(appWidgetId, createCalendarWidgetViews(context))
+    appWidgetManager.updateAppWidget(
+        appWidgetId,
+        createCalendarWidgetViews(context, moonPhaseRepository = moonPhaseRepository),
+    )
 }
 
 internal fun createCalendarWidgetViews(
     context: Context,
     clock: Clock = Clock.systemDefaultZone(),
     locale: Locale = Locale.getDefault(),
+    moonPhaseRepository: MoonPhaseRepository = MoonPhaseRepository(context.resources),
 ): RemoteViews {
     val today = LocalDate.now(clock)
     val month = YearMonth.from(today)
@@ -49,7 +56,7 @@ internal fun createCalendarWidgetViews(
         removeAllViews(R.id.calendar_weekday_grid)
         removeAllViews(R.id.calendar_day_grid)
         addWeekdayHeaders(context, locale)
-        addMonthDays(context, locale, month, today)
+        addMonthDays(context, locale, month, today, moonPhaseRepository)
     }
 }
 
@@ -77,26 +84,28 @@ private fun RemoteViews.addMonthDays(
     locale: Locale,
     month: YearMonth,
     today: LocalDate,
+    moonPhaseRepository: MoonPhaseRepository,
 ) {
     val firstDayOfWeek = WeekFields.of(locale).firstDayOfWeek
     val firstOfMonth = month.atDay(1)
     val leadingEmptyCells = daysFromWeekStart(firstOfMonth.dayOfWeek, firstDayOfWeek)
     val totalDayCells = CALENDAR_ROWS * DAYS_PER_WEEK
+    val moonEventDays = moonPhaseRepository.majorMoonEventDaysInNewYork(month)
 
     repeat(totalDayCells) { cellIndex ->
         val dayOfMonth = cellIndex - leadingEmptyCells + 1
         val isMonthDay = dayOfMonth in 1..month.lengthOfMonth()
+        val date = if (isMonthDay) firstOfMonth.plusDays((dayOfMonth - 1).toLong()) else null
         val day = RemoteViews(context.packageName, R.layout.calendar_day_cell).apply {
             setTextViewText(
                 R.id.calendar_day_text,
                 if (isMonthDay) dayOfMonth.toString() else "",
             )
-            if (isMonthDay && firstOfMonth.plusDays((dayOfMonth - 1).toLong()) == today) {
-                setInt(
-                    R.id.calendar_day_text,
-                    "setBackgroundResource",
-                    R.drawable.calendar_today_background,
-                )
+            if (date != null && date in moonEventDays) {
+                setViewVisibility(R.id.calendar_moon_event_background, View.VISIBLE)
+            }
+            if (date == today) {
+                setViewVisibility(R.id.calendar_today_outline, View.VISIBLE)
             }
         }
 

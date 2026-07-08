@@ -1,12 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/calendar_day_text"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/calendar_day_cell"
     android:layout_width="0dp"
     android:layout_height="0dp"
     android:layout_columnWeight="1"
     android:layout_gravity="fill"
-    android:layout_rowWeight="1"
-    android:gravity="center"
-    android:includeFontPadding="false"
-    android:textColor="?android:attr/textColorPrimary"
-    android:textSize="14sp" />
+    android:layout_rowWeight="1">
+
+    <TextView
+        android:id="@+id/calendar_moon_event_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/calendar_moon_event_background"
+        android:includeFontPadding="false"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/calendar_today_outline"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/calendar_today_background"
+        android:includeFontPadding="false"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/calendar_day_text"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:textColor="?android:attr/textColorPrimary"
+        android:textSize="14sp" />
+</FrameLayout>
