@@ -19,11 +19,15 @@
         android:textSize="18sp"
         android:textStyle="bold" />
 
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
     <GridLayout
         android:id="@+id/calendar_weekday_grid"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
         android:alignmentMode="alignBounds"
         android:columnCount="7"
         android:rowCount="1"
@@ -32,17 +36,20 @@
     <GridLayout
         android:id="@+id/calendar_day_grid"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_height="wrap_content"
         android:alignmentMode="alignBounds"
         android:columnCount="7"
         android:rowCount="6"
         android:useDefaultMargins="false" />
 
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
         android:gravity="center"
         android:orientation="horizontal">
 

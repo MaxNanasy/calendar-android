@@ -2,10 +2,10 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/calendar_day_cell"
     android:layout_width="0dp"
-    android:layout_height="0dp"
+    android:layout_height="wrap_content"
     android:layout_columnWeight="1"
     android:layout_gravity="fill"
-    android:layout_rowWeight="1">
+    android:minHeight="20dp">
 
     <TextView
         android:id="@+id/calendar_moon_event_background"
@@ -26,9 +26,10 @@
     <TextView
         android:id="@+id/calendar_day_text"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
         android:gravity="center"
-        android:includeFontPadding="false"
+        android:includeFontPadding="true"
         android:textColor="?android:attr/textColorPrimary"
         android:textSize="14sp" />
 </FrameLayout>
