@@ -7,6 +7,15 @@ on:
         description: Build variant (debug or release)
         required: true
         type: string
+    secrets:
+      RELEASE_KEYSTORE_BASE64:
+        required: false
+      RELEASE_KEYSTORE_PASSWORD:
+        required: false
+      RELEASE_KEY_ALIAS:
+        required: false
+      RELEASE_KEY_PASSWORD:
+        required: false
 
 jobs:
   build-apk-common:
