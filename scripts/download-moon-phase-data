@@ -125,7 +125,7 @@ def main() -> int:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("app/src/main/res/raw/moon_phase_data_1700_2100.csv"),
+        default=Path("data/moon_phase_data_1700_2100.csv"),
     )
     parser.add_argument(
         "--request-id",

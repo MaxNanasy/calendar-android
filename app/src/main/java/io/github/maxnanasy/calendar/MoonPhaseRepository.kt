@@ -36,7 +36,7 @@ private var moonPhaseEventsCache: List<MoonPhaseEvent>? = null
 private fun moonPhaseEvents(resources: Resources): List<MoonPhaseEvent> =
     moonPhaseEventsCache ?: synchronized(moonPhaseEventsLock) {
         moonPhaseEventsCache ?: loadMoonPhaseEvents(
-            resources.openRawResource(R.raw.moon_phase_data_1700_2100),
+            resources.openRawResource(R.raw.moon_phase_data_2026_2100),
         ).also { events ->
             moonPhaseEventsCache = events
         }
