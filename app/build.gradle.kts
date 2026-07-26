@@ -1,3 +1,4 @@
+import java.time.Instant
 import org.gradle.api.tasks.compile.JavaCompile
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
@@ -5,6 +6,88 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("de.mannodermaus.android-junit5")
+}
+
+val sourceMoonPhaseCsv =
+    layout.projectDirectory.file("src/main/data/moon_phase_data_1700_2100.csv")
+val generatedMoonPhaseResDirectory = layout.buildDirectory.dir("generated/res/moonPhaseData")
+val generatedMoonPhaseCsv = generatedMoonPhaseResDirectory.map { directory ->
+    directory.file("raw/moon_phase_epoch_seconds_2026_2100.csv")
+}
+private val generatedMoonPhaseStart = Instant.parse("2026-01-01T00:00:00Z")
+private val generatedMoonPhaseEndExclusive = Instant.parse("2101-01-01T00:00:00Z")
+
+// Validate the source CSV at build time and emit only the epoch seconds needed at runtime.
+val generateMoonPhaseEpochSeconds = tasks.register("generateMoonPhaseEpochSeconds") {
+    inputs.file(sourceMoonPhaseCsv)
+    outputs.file(generatedMoonPhaseCsv)
+
+    doLast {
+        val outputFile = generatedMoonPhaseCsv.get().asFile
+        outputFile.parentFile.mkdirs()
+
+        sourceMoonPhaseCsv.asFile.bufferedReader().use { reader ->
+            outputFile.bufferedWriter().use { writer ->
+                val expectedHeader = "phase,instant_utc,source"
+                val header = reader.readLine()
+                check(header == expectedHeader) {
+                    "Expected moon phase data header $expectedHeader but found $header"
+                }
+
+                val validPhases = setOf(
+                    "NEW_MOON",
+                    "FIRST_QUARTER",
+                    "FULL_MOON",
+                    "LAST_QUARTER",
+                )
+                var previousEpochSecond: Long? = null
+                var sourceEventCount = 0
+                var generatedEventCount = 0
+
+                writer.appendLine("epoch_second")
+                reader.lineSequence().forEachIndexed { rowIndex, line ->
+                    if (line.isBlank()) return@forEachIndexed
+
+                    val lineNumber = rowIndex + 2
+                    val columns = line.split(',').map { column -> column.trim() }
+                    check(columns.size == 3) {
+                        "Expected 3 columns in moon phase data row $lineNumber but found " +
+                            "${columns.size}: $line"
+                    }
+                    check(columns[0] in validPhases) {
+                        "Unknown moon phase ${columns[0]} in moon phase data row $lineNumber"
+                    }
+                    check(columns[2].isNotBlank()) {
+                        "Missing source in moon phase data row $lineNumber"
+                    }
+
+                    val epochSecond = runCatching { Instant.parse(columns[1]).epochSecond }.getOrElse {
+                        error("Invalid moon phase instant ${columns[1]} in row $lineNumber")
+                    }
+                    val previous = previousEpochSecond
+                    check(previous == null || previous < epochSecond) {
+                        "Moon phase data instants must be strictly increasing, but row $lineNumber " +
+                            "has $epochSecond at or before $previous"
+                    }
+
+                    if (
+                        epochSecond >= generatedMoonPhaseStart.epochSecond &&
+                        epochSecond < generatedMoonPhaseEndExclusive.epochSecond
+                    ) {
+                        writer.appendLine(epochSecond.toString())
+                        generatedEventCount += 1
+                    }
+                    previousEpochSecond = epochSecond
+                    sourceEventCount += 1
+                }
+
+                check(sourceEventCount > 0) { "Moon phase data is empty" }
+                check(generatedEventCount > 0) {
+                    "Moon phase data has no events from 2026 through 2100"
+                }
+            }
+        }
+    }
 }
 
 android {
@@ -64,6 +147,8 @@ android {
         jvmTarget = "17"
     }
 
+    sourceSets.getByName("main").res.srcDir(generatedMoonPhaseResDirectory)
+
     lint {
         warningsAsErrors = true
         abortOnError = true
@@ -74,6 +159,10 @@ android {
             "SetTextI18n",
         )
     }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(generateMoonPhaseEpochSeconds)
 }
 
 tasks.withType<KotlinCompile>().configureEach {
